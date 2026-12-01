@@ -1,0 +1,62 @@
+name: Bina APK Android
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Sediakan projek Capacitor
+        run: |
+          mkdir -p cap/www
+          cp -r index.html manifest.webmanifest sw.js css js icons apps-script cap/www/
+          cd cap
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6
+          npx cap init "ACD Wabak" com.syaifularis.acdwabak --web-dir www
+          npx cap add android
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do cp ../android-res/mipmap-$d/*.png android/app/src/main/res/mipmap-$d/; done
+          npx cap sync android
+
+      - name: Bina APK
+        working-directory: cap/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../acd-wabak.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acd-wabak-apk
+          path: acd-wabak.apk
+
+      - name: Terbitkan release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: ACD Wabak v1.0.${{ github.run_number }}
+          make_latest: true
+          files: acd-wabak.apk
+          body: |
+            **APK Android ACD Wabak.** Muat turun `acd-wabak.apk` di telefon Android → buka → benarkan "Pasang dari sumber tidak diketahui".
+
+            Versi web (Android & iPhone, boleh dipasang ke skrin utama): https://syaifularis.github.io/acd-wabak/
